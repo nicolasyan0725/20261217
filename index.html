@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>3D 小鎮與電玩店</title>
+  <style>
+    /* 讓整個網頁全螢幕、沒有捲軸，並禁止手機長按選取文字 */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #87ceeb;
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* 3D 畫布 容器 */
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 畫面提示文字（電腦預設在下方中央） */
+    #prompt-text {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.75);
+      color: #ffffff;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      pointer-events: none;
+      display: none;
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    /* 過關橫幅（畫面上方中央） */
+    #clear-banner {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #ff2e93, #7a28cb);
+      color: #ffffff;
+      padding: 14px 32px;
+      border-radius: 16px;
+      font-size: 24px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      border: 3px solid #ffe6f2;
+      box-shadow: 0 8px 24px rgba(255, 46, 147, 0.5);
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+      white-space: nowrap;
+    }
+
+    /* 畫面轉黑的遮罩 */
+    #fade-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: #000000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+      z-index: 20;
+    }
+    #fade-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 蓋在 3D 畫面上的全螢幕 p5.js 遊戲 iframe */
+    #game-frame {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background-color: #000000;
+      display: none;
+      z-index: 30;
+    }
+
+    /* 手機虛擬按鈕容器（電腦版預設隱藏） */
+    #mobile-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+    }
+
+    /* 左下角方向鍵區域 */
+    .dpad {
+      position: absolute;
+      left: 20px;
+      bottom: 24px;
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(3, 56px);
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.75);
+      border: 2px solid rgba(0, 0, 0, 0.25);
+      border-radius: 12px;
+      font-size: 22px;
+      font-weight: bold;
+      color: #222;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      touch-action: none;
+    }
+    .ctrl-btn:active, .ctrl-btn.pressed {
+      background: rgba(255, 255, 255, 0.98);
+      transform: scale(0.94);
+    }
+
+    #btn-up    { grid-column: 2; grid-row: 1; }
+    #btn-left  { grid-column: 1; grid-row: 2; }
+    #btn-right { grid-column: 3; grid-row: 2; }
+    #btn-down  { grid-column: 2; grid-row: 3; }
+
+    /* 右下角圓形 E 按鈕 */
+    #btn-action {
+      position: absolute;
+      right: 28px;
+      bottom: 42px;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: rgba(255, 46, 147, 0.85);
+      border: 3px solid #fff;
+      color: #fff;
+      font-size: 28px;
+      font-weight: bold;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+      touch-action: none;
+    }
+    #btn-action:active, #btn-action.pressed {
+      background: rgba(255, 46, 147, 1);
+      transform: scale(0.94);
+    }
+
+    /* 手機尺寸或觸控裝置（例如用 F12 切換手機模式） */
+    @media (max-width: 900px), (pointer: coarse) {
+      #mobile-controls {
+        display: block;
+      }
+      /* 手機模式時，提示文字改放畫面上方 */
+      #prompt-text {
+        bottom: auto;
+        top: 20px;
+        font-size: 16px;
+        padding: 8px 18px;
+      }
+      #clear-banner {
+        top: 72px;
+        font-size: 18px;
+        padding: 10px 20px;
+      }
+    }
+  </style>
+
+  <!-- 設定 importmap，指向本地的 lib/three.module.js，不使用 CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./lib/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D 畫面放置區 -->
+  <div id="canvas-container"></div>
+
+  <!-- 互動提示文字 -->
+  <div id="prompt-text">按 E 開門</div>
+
+  <!-- 過關得分橫幅 -->
+  <div id="clear-banner">闖關完成！得分 0 / 3</div>
+
+  <!-- 黑屏轉場遮罩 -->
+  <div id="fade-overlay"></div>
+
+  <!-- 手機虛擬按鈕 -->
+  <div id="mobile-controls">
+    <div class="dpad">
+      <button id="btn-up" class="ctrl-btn" type="button">↑</button>
+      <button id="btn-left" class="ctrl-btn" type="button">←</button>
+      <button id="btn-right" class="ctrl-btn" type="button">→</button>
+      <button id="btn-down" class="ctrl-btn" type="button">↓</button>
+    </div>
+    <button id="btn-action" type="button">E</button>
+  </div>
+
+  <!-- p5.js 遊戲 iframe（平常隱藏） -->
+  <iframe id="game-frame" title="電玩店遊戲"></iframe>
+
+  <!-- 引入我們寫的 3D 主程式 -->
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
